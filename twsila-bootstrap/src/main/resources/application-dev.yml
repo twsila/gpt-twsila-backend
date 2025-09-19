@@ -1,0 +1,61 @@
+spring:
+  config:
+    import: aws-secretsmanager:twsila/app/dev/db;twsila/app/dev/config
+
+  datasource:
+    url: jdbc:mysql://${db_endpoint}:3306/twsila_dev_db
+    username: ${un}
+    password: ${password}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  cloud:
+    aws:
+      region:
+        static: us-east-1
+      secrets-manager:
+        enabled: true
+        fail-fast: true
+      s3:
+        bucket: twsila-dev-storage
+        base-url: https://${spring.cloud.aws.s3.bucket}.s3.${spring.cloud.aws.region.static}.amazonaws.com
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+        show_sql: false
+        format_sql: true
+  main:
+    allow-circular-references: true
+
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 20MB
+
+jwt:
+  secret: ${jwt_secret}
+  access-token:
+    expiration: 604800
+  refresh-token:
+    expiration: 31536000
+
+app:
+  passenger-firebase-file-path: "passenger-app-key.json"
+  driver-firebase-file-path: "driver-app-key.json"
+  cost-calculations:
+    twsila-commission-for-driver-and-bo: 0.176470588 # 0.15 / 0.85
+    VAT-for-driver-and-bo: 0.15 # (driver's fare + twsila-commission) * 0.15
+    twsila-commission-for-passenger: 0.15 # (passenger's fare - vat) * 0.15
+    VAT-for-passenger: 0.130434783 # 0.15 / 0.115
+  mail:
+    sender:
+      username: ${mail_username}
+      password: ${mail_password}
+
+msegat:
+  apiUrl: "https://www.msegat.com/gw/sendsms.php"
+  userName: "twsila"
+  userSender: "twsila"
+  apiKey: "dcd35d179c56d401dd90c22567716fd0"

@@ -1,0 +1,74 @@
+spring:
+  datasource:
+    url: jdbc:mysql://${twsila_db_host}:${twsila_db_port}/twsila_dev_db
+    username: ${twsila_db_username}
+    password: ${twsila_db_pw}
+  jpa:
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+        show_sql: false
+        format_sql: true
+  main:
+    allow-circular-references: true
+  cloud:
+    aws:
+      jdbc:
+        enabled: false
+      rds:
+        enabled: false
+      stack:
+        auto: false    # Disables CloudFormation stack auto-detection
+      region:
+        auto: false    # Disables region auto-detection
+        static: us-east-1
+      credentials:
+        instance-profile: false  # Disables EC2 instance profile credentials
+        access-key: ${aws_access_key}
+        secret-key: ${aws_secret_key}
+      s3:
+        bucket: twsila-local-storage
+        base-url: https://${spring.cloud.aws.s3.bucket}.s3.${spring.cloud.aws.region.static}.amazonaws.com
+    gcp:
+      project-id: twsila
+      sql:
+        enabled: false
+      secretmanager:
+        enabled: false
+      storage:
+        bucket-name: twsila-local-storage
+      gcp-storage-base-url: https://storage.googleapis.com/
+
+
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 20MB
+
+jwt:
+  secret: ${twsila_jwt_secret}
+  access-token:
+    expiration: 604800
+  refresh-token:
+    expiration: 31536000
+
+app:
+  passenger-firebase-file-path: "passenger-app-key.json"
+  driver-firebase-file-path: "driver-app-key.json"
+  cost-calculations:
+    twsila-commission-for-driver-and-bo: 0.176470588 # 0.15 / 0.85
+    VAT-for-driver-and-bo: 0.15 # (driver's fare + twsila-commission) * 0.15
+    twsila-commission-for-passenger: 0.15 # (passenger's fare - vat) * 0.15
+    VAT-for-passenger: 0.130434783 # 0.15 / 0.115
+  mail:
+    sender:
+      username: ${twsila_mail_username}
+      password: ${twsila_mail_password}
+
+msegat:
+  apiUrl: "https://www.msegat.com/gw/sendsms.php"
+  userName: "twsila"
+  userSender: "twsila"
+  apiKey: "dcd35d179c56d401dd90c22567716fd0"

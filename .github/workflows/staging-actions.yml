@@ -1,0 +1,89 @@
+name: Staging Deployment
+
+on:
+  push:
+    branches:
+      - release
+
+jobs:
+  build:
+    name: Deployment
+    runs-on: ubuntu-latest
+    env:
+      REGION: 'us-east-1'
+      IMAGE_NAME: 'twsila-main-be-staging'
+      SPRING_PROFILE: 'staging'
+      LIQUIBASE_REPO: 'twsila/liquibase-centralized-module'
+      ECS_CLUSTER: 'staging-main-cluster'
+      ECS_SERVICE: 'twsila-staging-service'
+      TASK_DEFINITION: ''
+
+    steps:
+      - name: Checkout Liquibase repository
+        uses: actions/checkout@v3
+        with:
+          repository: ${{ env.LIQUIBASE_REPO }}
+          token: ${{ secrets.GIT_ACCESS_TOKEN }}
+          #          path: liquibase
+          ref: release
+
+      - name: Set up Java
+        uses: actions/setup-java@v2
+        with:
+          java-version: '17'
+          distribution: 'adopt'
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.REGION }}
+
+
+      - name: Run Liquibase update
+        run: |
+          mvn liquibase:update \
+          -Dliquibase.changeLogFile=src/main/resources/db.changelog/changes.xml \
+          -Dliquibase.url="jdbc:mysql://${{ secrets.STAGING_DB_ENDPOINT }}/${{ secrets.STAGING_DB_NAME }}" \
+          -Dliquibase.username=${{ secrets.STAGING_DB_USERNAME }} \
+          -Dliquibase.password=${{ secrets.STAGING_DB_PASSWORD }}
+
+      - name: Checkout repository
+        uses: actions/checkout@v3
+
+      - name: Configure Docker
+        run: aws ecr get-login-password --region ${{ env.REGION }} | docker login --username AWS --password-stdin ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.$AWS_REGION.amazonaws.com
+
+      - name: Build Docker image
+        run: |
+          docker build \
+          --build-arg AWS_ACCESS_KEY_ID=${{ secrets.AWS_ACCESS_KEY_ID }} \
+          --build-arg AWS_SECRET_ACCESS_KEY=${{ secrets.AWS_SECRET_ACCESS_KEY }} \
+          --build-arg SPRING_PROFILE=$SPRING_PROFILE \
+          -t ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.$AWS_REGION.amazonaws.com/$IMAGE_NAME:latest .
+
+      - name: Push Docker image
+        run: |
+         docker push ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.REGION }}.amazonaws.com/$IMAGE_NAME:latest
+
+      - name: Get Latest ECS Task Definition Revision
+        id: task-def
+        run: |
+          LATEST_TASK_DEF=$(aws ecs describe-task-definition \
+            --task-definition staging-task_definition \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+          echo "TASK_DEFINITION=$LATEST_TASK_DEF" >> $GITHUB_ENV
+
+      - name: Deploy to AWS Fargate
+        run: |
+          aws ecs update-service \
+          --cluster ${{ env.ECS_CLUSTER }} \
+          --service ${{ env.ECS_SERVICE }} \
+          --task-definition ${{ env.TASK_DEFINITION }} \
+          --force-new-deployment
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ env.REGION }}
